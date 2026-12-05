@@ -1,2 +1,2 @@
 """EarthLink - live link from Rhino 8 to a geolocated 3D context viewer and Google Earth Pro."""
-__version__ = "1.0.0"
+__version__ = "1.1.0"

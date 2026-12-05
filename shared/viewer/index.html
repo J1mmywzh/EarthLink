@@ -356,6 +356,8 @@
   <form id="setNameForm"><input type="text" id="setName" style="width:100%"></form>
   <div class="lbl">Display</div>
   <div class="seg" id="setStyleSeg" style="width:100%"><button data-v="" style="flex:1">Default</button><button data-v="materials" style="flex:1">Materials</button><button data-v="clay" style="flex:1">Clay</button><button data-v="ghost" style="flex:1">Ghost</button></div>
+  <div class="lbl">Hide map underneath <span class="val">from its base up to</span></div>
+  <div class="row" style="flex-wrap:nowrap" title="Every part of the set up to this height above its lowest point makes the cut-out. The map inside it is removed from the ground up."><input type="range" id="setCut" min="0" max="1000" step="1" value="0" aria-label="Cut height"><input type="number" id="setCutN" min="0" step="0.01" style="width:74px;text-align:right" aria-label="Cut height in metres"><span class="val">m</span></div>
   <div class="rhinoOnly">
   <div class="lbl">Position <span class="val">metres from its place in Rhino</span></div>
   <div class="row" style="gap:8px;flex-wrap:nowrap">
@@ -1044,25 +1046,42 @@
      One mask in the site's frame (east, north) carries per texel: R how much to grade (1 at the base, 0 at
      CUT.reach), G inside the base, B + A the base's height in cm above mask.h0 (16 bit). */
   const geometryJobs=new Map();
-  function footprintJob(mesh) {
+  function footprintJob(mesh,depth) {
     return new Promise((resolve,reject)=>{
       const worker=new Worker("./footprint-worker.js"), timer=setTimeout(()=>finish(null,Error("Cutout took too long")),30000);
       const finish=(value,error)=>{clearTimeout(timer);worker.terminate();error?reject(error):resolve(value);};
       worker.onmessage=e=>e.data.error?finish(null,Error(e.data.error)):finish(e.data);
-      worker.onerror=()=>finish(null,Error("Cutout unavailable"));worker.postMessage({mesh,margin:0});
+      worker.onerror=()=>finish(null,Error("Cutout unavailable"));worker.postMessage({mesh,margin:0,depth});
     });
+  }
+  /* Cut height: the parts of a set up to this many metres above its lowest point make its cut-out (a plinth on
+     pedestals needs more than the default 1 cm, or only the pedestals' feet are cut). Chosen per set, live. */
+  const CUT_DEPTH = 0.01, CUT_DEPTH_MAX = 1000;
+  const cutDepth = n => { const d = (S.cut_depth || {})[n]; return Number.isFinite(d) && d >= 0 && d <= CUT_DEPTH_MAX ? d : CUT_DEPTH; };
+  async function recut(name, model = models[name]) {   // the set's outline at its cut height (a newer request wins)
+    const mesh = model?._elGeometry; if (!mesh) return;
+    const depth = cutDepth(name), job = model._elCutJob = (model._elCutJob || 0) + 1;
+    try {
+      const data = await footprintJob(mesh, depth);
+      if (models[name] !== model || job !== model._elCutJob) return;
+      model._elRings = data.rings; model._elBase = data.base; model._elTop = data.top; model._elDepth = depth;
+      model._elGeometryError = null; clipKey = ""; applyClip();
+      if (editing === name) showCutDepth();
+    } catch (error) {
+      if (models[name] === model && job === model._elCutJob) { model._elGeometryError = error.message; if (clipped().has(name)) msg("Cutout unavailable. Resend the model."); }
+    }
   }
   async function loadDerived(name,model,entry) {
     if(!entry.geometry)return;
     const key=`${meta.project}/${entry.geometry}/${entry.version}`;
     if(!geometryJobs.has(key))geometryJobs.set(key,(async()=>{
       const response=await fetch(`${DATA}live/${entry.geometry}?v=${entry.version}`);if(!response.ok)throw Error("Resend the model for cutout");
-      const mesh=await response.json(),cut=await footprintJob(mesh);return {mesh,...cut};
+      return await response.json();
     })());
     try {
-      const data=await geometryJobs.get(key);
+      const mesh=await geometryJobs.get(key);
       if(models[name]!==model||meta?.sets?.[name]?.geometry!==entry.geometry)return;
-      model._elGeometry=data.mesh;model._elRings=data.rings;model._elBase=data.base;clipKey="";applyClip();
+      model._elGeometry=mesh;await recut(name,model);
     } catch(error) {if(models[name]===model){model._elGeometryError=error.message;if(clipped().has(name))msg("Cutout unavailable. Resend the model.");}}
     while(geometryJobs.size>12)geometryJobs.delete(geometryJobs.keys().next().value);
   }
@@ -1313,7 +1332,7 @@
     if (!tileset || !anchor() || adjustingNow) return;
     const visible = cutSets().filter(n => models[n]?._elRings?.length), M = frame();
     if (!visible.length) { cut = null; clipKey = ""; cutShow(); return; }
-    const key=JSON.stringify([visible.map(n=>[n,models[n]?._elVersion,placementOf(n).rot,placementOf(n).t]),Array.from({length:16},(_,i)=>M[i])]);
+    const key=JSON.stringify([visible.map(n=>[n,models[n]?._elVersion,models[n]?._elDepth,placementOf(n).rot,placementOf(n).t]),Array.from({length:16},(_,i)=>M[i])]);
     if (key === clipKey && cut && tileset.customShader === mapShader) return cutShow();
     const sh = mapShaderFor(tileset);
     if (!sh) { cut = null; return msg("Hide map underneath is unavailable with this graphics driver."); }
@@ -1680,7 +1699,28 @@
     if (a !== $("setRotN")) $("setRotN").value = shown(p.rot, 1);
     $("setOriginal").disabled = samePlace(p, NO_PLACE);
     $("setLive").checked = !!meta.sets[editing].live;
+    showCutDepth();
   }
+  // The slider covers the whole set, finer near the ground: depth = top * (position / 1000)^2.
+  const cutTop = n => Math.max(0.1, models[n]?._elTop || 0);
+  function showCutDepth() {
+    if (!editing) return;
+    const d = cutDepth(editing), a = document.activeElement;
+    if (a !== $("setCut")) $("setCut").value = Math.round(Math.sqrt(Math.min(1, d / cutTop(editing))) * 1000);
+    if (a !== $("setCutN")) $("setCutN").value = d.toFixed(2);
+  }
+  let cutTimer = 0;
+  function setCutDepth(n, d) {
+    if (!n || !Number.isFinite(d) || d < 0 || d > CUT_DEPTH_MAX) return;
+    d = Math.round(d * 1000) / 1000;
+    saveS({ cut_depth: { ...(S.cut_depth || {}), [n]: d } });
+    if (!clipped().has(n)) setClipped(n, true);          // adjusting the cut shows it
+    clearTimeout(cutTimer); cutTimer = setTimeout(() => recut(n), 120);
+  }
+  $("setCut").oninput = () => { const s = +$("setCut").value / 1000; setCutDepth(editing, cutTop(editing) * s * s); $("setCutN").value = cutDepth(editing).toFixed(2); };
+  $("setCutN").oninput = () => { const v = +$("setCutN").value; if ($("setCutN").value !== "") setCutDepth(editing, v); };
+  $("setCutN").onblur = showCutDepth;
+  $("setCut").onchange = showCutDepth;
   function openSetCard(n) { if(walk)walk.exit(); editing = n; closePops("setCard"); $("setCard").classList.add("open"); showSetCard(); }
   function closeSetCard() {
     editing = null; dragging = null; setDrag(false);

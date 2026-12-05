@@ -20,6 +20,8 @@ DEFAULTS = {
     "sync_views": True, "link_viewport": False, "sync_sun": True,
     # viewer display
     "style": "materials", "ghost": 0.45, "hidden_sets": [], "set_styles": {},
+    # "Hide map underneath": per set, metres above its lowest point that make the cut-out (default 1 cm)
+    "cut_depth": {},
     # the Rhino model's lights are shown in the viewer
     "lights": True,
     # the last camera of the file being shown: {"project": id, "cam": camera}; kept in the .3dm by core.save_state

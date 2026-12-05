@@ -73,7 +73,9 @@ A design set is a named group of Rhino objects. Use sets for schemes, landscape 
 - **Update now**: send the set again.
 - Rename it, choose its display (Materials, Clay or Ghost), or remove it. Removing a set never deletes Rhino objects.
 
-**Hide map underneath** cuts the map only where the set's base touches the ground, so overhangs keep the map below them. Courtyards and separate pieces are kept. Within 3 m around the base, the map's ground is graded to meet the model without a gap. This is a presentation fill, not survey data.
+**Hide map underneath** cuts the map only where the set's base touches the ground, so overhangs keep the map below them. Courtyards and separate pieces are kept. Inside the cut, the map is removed at every height, from the ground to the sky, so map trees and buildings there disappear too.
+
+What counts as the base is set per design set in its Edit card, under **Hide map underneath … from its base up to**: every part of the set up to that height above its lowest point makes the cut (1 cm unless you change it). Raise it for a building on pedestals, piles or an uneven plinth, so that the whole plinth cuts the map and not only the feet; lower it to keep the map under an overhang. The cut follows the slider as you move it, and the height is kept with the file. Within 3 m around the base, the map's ground is graded to meet the model without a gap. This is a presentation fill, not survey data.
 
 Hidden objects and objects on layers that are off are not sent.
 

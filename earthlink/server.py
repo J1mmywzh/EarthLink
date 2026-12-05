@@ -19,7 +19,7 @@ from earthlink import env, geometry, context  # noqa: E402
 import earthlink  # noqa: E402
 
 SETTING_KEYS = ("nudge", "geoid_offset", "ground_h", "ground_at", "clip", "clip_sets", "clip_margin", "shadows", "save_mode",
-                "link_viewport", "sync_views", "sync_sun", "style", "ghost", "hidden_sets", "set_styles", "sun_enabled", "sun_utc", "lights", "view")
+                "link_viewport", "sync_views", "sync_sun", "style", "ghost", "hidden_sets", "set_styles", "cut_depth", "sun_enabled", "sun_utc", "lights", "view")
 VIEWER_ASSETS = ("index.html", "navigation.js", "walk.js", "footprints.js", "footprint-worker.js")
 
 
@@ -247,7 +247,10 @@ def _rename_in_settings(old, new):
     st = dict(s.get("set_styles") or {})
     if old in st:
         st[new] = st.pop(old)
-    env.save_settings({"hidden_sets": ren("hidden_sets"), "clip_sets": ren("clip_sets"), "set_styles": st})
+    cd = dict(s.get("cut_depth") or {})
+    if old in cd:
+        cd[new] = cd.pop(old)
+    env.save_settings({"hidden_sets": ren("hidden_sets"), "clip_sets": ren("clip_sets"), "set_styles": st, "cut_depth": cd})
 
 
 def _sets_op(data):

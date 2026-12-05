@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 — 2026-12-05
 
+- **Cut height for Hide map underneath.** Each design set's Edit card has a slider and a box for how high above the set's lowest point the cut is taken (1 cm by default, up to the whole set). Every part of the set up to that height makes the cut-out, and the map inside it is removed from the ground to the sky. A building on pedestals or with a stepped plinth now cuts its whole plinth instead of only the feet, and map buildings and trees that stood inside the plinth no longer show through. The cut updates live as you drag, and the height is kept per set with the file.
 - **Sending a model with large textures no longer freezes Rhino.** Rhino's glTF export re-saves every texture as a full-size PNG: a model with four 4K texture sets (colour, roughness, height) made a 326 MB file and held Rhino for about 16 minutes. EarthLink now sends copies of the textures at most 1024 pixels a side, kept in a `textures` cache in EarthLink's data folder and remade when a texture file changes. The same scene now exports in seconds at a fraction of the size, and the viewer loads it quickly. Your texture files and materials are not changed. Sets sent before this version are sent once more.
 
 ## 1.0.0 — 2026-11-14

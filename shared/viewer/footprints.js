@@ -1,7 +1,8 @@
 /* The plan outline of where a model meets the ground, for "Hide map underneath".
 
-   Only the part of the model at its lowest level is used: every triangle is cut at 1 cm above the set's lowest
-   point and what lies below is painted onto a fine grid (seen from above). The painted area's edges are traced
+   Only the part of the model near its lowest level is used: every triangle is cut at the cut height (1 cm unless
+   the set says otherwise) above the set's lowest point and what lies below is painted onto a fine grid (seen from
+   above). The viewer removes the map inside the outline at every height, from the ground to the sky. The painted area's edges are traced
    into rings, straightened, and returned as simple polygons Cesium can clip with. An overhang, a cantilever or an
    upside-down trapezoid keeps the map under it; only its base is cut. Courtyards, separate buildings and concave
    corners are kept. Painting is conservative: the outline may reach up to one grid cell past the base, never short
@@ -10,13 +11,14 @@
   'use strict';
   const MAX_POLYGONS=4096;
 
-  const GROUND_TOLERANCE=0.01;                         // m above the lowest point that still counts as touching
-  function triangles(mesh){
+  const GROUND_TOLERANCE=0.01;                         // m above the lowest point that still counts as touching (default)
+  function triangles(mesh,depth=GROUND_TOLERANCE){
     if(mesh?.schema!==1||!Array.isArray(mesh.vertices)||!Array.isArray(mesh.indices)||mesh.indices.length%3)throw Error('Invalid geometry');
     const v=mesh.vertices,ix=mesh.indices,out=[];
-    let zmin=Infinity;
-    for(const k of ix){if(!Number.isInteger(k)||k<0||!v[k]||v[k].length!==3||!v[k].every(Number.isFinite))throw Error('Invalid mesh position');zmin=Math.min(zmin,v[k][2]);}
-    const cut=zmin+GROUND_TOLERANCE;out.zmin=zmin;
+    let zmin=Infinity,zmax=-Infinity;
+    for(const k of ix){if(!Number.isInteger(k)||k<0||!v[k]||v[k].length!==3||!v[k].every(Number.isFinite))throw Error('Invalid mesh position');zmin=Math.min(zmin,v[k][2]);zmax=Math.max(zmax,v[k][2]);}
+    if(!(depth>=0))depth=GROUND_TOLERANCE;
+    const cut=zmin+depth;out.zmin=zmin;out.zmax=zmax;
     for(let i=0;i<ix.length;i+=3){
       let poly=[v[ix[i]],v[ix[i+1]],v[ix[i+2]]];
       if(poly.every(p=>p[2]>cut))continue;
@@ -153,14 +155,17 @@
     return {polygons,rings};
   }
 
-  function deriveAll(mesh,margin=0){
-    const t=triangles(mesh);if(!t.length)return {polygons:[],rings:[],base:0};
+  /* margin: metres to grow the clipping polygons. depth: metres above the set's lowest point that make the cut
+     (GROUND_TOLERANCE when not given). Returns the polygons, the base's rings, the base's height and the set's
+     height above it (top), so a viewer can offer depths up to the whole set. */
+  function deriveAll(mesh,margin=0,depth=GROUND_TOLERANCE){
+    const t=triangles(mesh,depth);if(!t.length)return {polygons:[],rings:[],base:0,top:0};
     let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
     for(let i=0;i<t.length;i+=2){x0=Math.min(x0,t[i]);x1=Math.max(x1,t[i]);y0=Math.min(y0,t[i+1]);y1=Math.max(y1,t[i+1]);}
     let cell=Math.max(Math.sqrt((x1-x0)*(y1-y0)/2e6),Math.max(x1-x0,y1-y0)/4000,0.01);
-    for(let i=0;i<6;i++,cell*=2){const r=outline(t,cell,margin);if(r.polygons.length<=MAX_POLYGONS)return {...r,base:t.zmin};}
+    for(let i=0;i<6;i++,cell*=2){const r=outline(t,cell,margin);if(r.polygons.length<=MAX_POLYGONS)return {...r,base:t.zmin,top:t.zmax-t.zmin};}
     throw Error('Footprint is too complex');
   }
-  const derive=mesh=>deriveAll(mesh).polygons;
-  return {derive,deriveAll};
+  const derive=(mesh,depth)=>deriveAll(mesh,0,depth).polygons;
+  return {derive,deriveAll,GROUND_TOLERANCE};
 });

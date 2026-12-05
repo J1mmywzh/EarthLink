@@ -107,12 +107,12 @@ def _requests(srv):
 
 
 def test_rename_and_placement_are_queued_for_rhino(srv):
-    call(srv, "/api/settings", {"hidden_sets": ["Main"], "set_styles": {"Main": "clay"}})
+    call(srv, "/api/settings", {"hidden_sets": ["Main"], "set_styles": {"Main": "clay"}, "cut_depth": {"Main": 0.6}})
     assert call(srv, "/api/sets", {"op": "rename", "name": "Main", "new": "Tower"})["ok"]
     meta = call(srv, "/api/meta")
     assert "Tower" in meta["sets"] and "Main" not in meta["sets"]
     s = call(srv, "/api/settings")
-    assert s["hidden_sets"] == ["Tower"] and s["set_styles"] == {"Tower": "clay"}
+    assert s["hidden_sets"] == ["Tower"] and s["set_styles"] == {"Tower": "clay"} and s["cut_depth"] == {"Tower": 0.6}
     assert call(srv, "/api/sets", {"op": "rename", "name": "Tower", "new": "Tower"}).get("error")
     reqs = _requests(srv)
     assert [r["type"] for r in reqs][-1:] == ["rename_set"] and all(r["project"] == "p-test" for r in reqs)

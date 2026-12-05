@@ -30,3 +30,19 @@ test('a margin widens the cut; the rings keep the true base, courtyards included
   assert.equal(b.rings.length,2);const sa=b.rings.map(r=>r.reduce((s,p,i)=>{const q=r[(i+1)%r.length];return s+p[0]*q[1]-q[0]*p[1];},0)/2).sort((x,y)=>x-y);
   assert.ok(Math.abs(sa[1]-100)<4&&Math.abs(sa[0]+36)<3,'outer ring counter-clockwise, courtyard ring clockwise '+sa);assert.equal(b.base,0);
 });
+test('cut height: a plinth on pedestals cuts only the feet at the default, the whole plinth when raised',()=>{
+  // four 0.3 x 0.3 m pedestals, 0.5 m tall, under a 10 x 10 m slab from 0.5 to 0.8 m
+  const vertices=[],indices=[],quad=(a,b,c,d)=>{const k=vertices.length;vertices.push(a,b,c,d);indices.push(k,k+1,k+2,k,k+2,k+3);};
+  const box=(x,y,w,d,z0,z1)=>{quad([x,y,z0],[x+w,y,z0],[x+w,y+d,z0],[x,y+d,z0]);quad([x,y,z1],[x+w,y,z1],[x+w,y+d,z1],[x,y+d,z1]);
+    quad([x,y,z0],[x+w,y,z0],[x+w,y,z1],[x,y,z1]);quad([x,y+d,z0],[x+w,y+d,z0],[x+w,y+d,z1],[x,y+d,z1]);
+    quad([x,y,z0],[x,y+d,z0],[x,y+d,z1],[x,y,z1]);quad([x+w,y,z0],[x+w,y+d,z0],[x+w,y+d,z1],[x+w,y,z1]);};
+  for(const[x,y]of[[1,1],[8.7,1],[1,8.7],[8.7,8.7]])box(x,y,0.3,0.3,0,0.5);
+  box(0,0,10,10,0.5,0.8);
+  const m={schema:1,vertices,indices};
+  const low=F.deriveAll(m);near(area(low.polygons),4*0.09,0.6);assert.equal(low.polygons.some(r=>hit(r,5,5)),false,'default: only the feet');
+  const high=F.deriveAll(m,0,0.6);near(area(high.polygons),100,0.03);assert.ok(high.polygons.some(r=>hit(r,5,5)),'raised: the whole plinth');
+  assert.ok(Math.abs(high.top-0.8)<1e-9,'top is the set height');assert.equal(high.base,0);
+});
+test('cut height 0 and an invalid depth fall back sensibly',()=>{
+  const m=mesh([[0,0,2,2]]);near(area(F.derive(m,0)),4,0.06);near(area(F.derive(m,NaN)),4,0.06);near(area(F.derive(m,-1)),4,0.06);
+});

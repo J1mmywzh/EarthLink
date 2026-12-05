@@ -105,7 +105,7 @@ def _put(doc, key, value):
 
 # What the viewer shows for this file, kept in the .3dm so that the file reopens as it was left: the site's height
 # offset and ground sample, each set's display and cut-out, the sun, the lights switch, the last camera and lens.
-STATE_KEYS = ("nudge", "ground_h", "ground_at", "clip", "clip_sets", "hidden_sets", "set_styles", "style", "ghost", "shadows",
+STATE_KEYS = ("nudge", "ground_h", "ground_at", "clip", "clip_sets", "hidden_sets", "set_styles", "cut_depth", "style", "ghost", "shadows",
               "sun_enabled", "sun_utc", "lights", "view")
 
 
@@ -218,7 +218,10 @@ def rename_set_in_viewer(old, new):
         if old in st:
             st[new] = st.pop(old)
         ren = lambda key: [new if n == old else n for n in s.get(key) or []]
-        env.save_settings({"hidden_sets": ren("hidden_sets"), "clip_sets": ren("clip_sets"), "set_styles": st})
+        cd = dict(s.get("cut_depth") or {})
+        if old in cd:
+            cd[new] = cd.pop(old)
+        env.save_settings({"hidden_sets": ren("hidden_sets"), "clip_sets": ren("clip_sets"), "set_styles": st, "cut_depth": cd})
 
 
 # ----------------------------------------------------------------- placement (EarthLink only; Rhino geometry never moves)
