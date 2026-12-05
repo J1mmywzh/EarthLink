@@ -19,7 +19,8 @@ from earthlink import env, collada, geometry
 KEEP_VERSIONS = 3
 SECTION = "EarthLink"
 DEFAULT_SET = "Main"
-EXPORT_FORMAT = 2     # 2: see-through materials, texture mappings, materials without a render material (0.2.0-beta.10); older exports are sent once more
+EXPORT_FORMAT = 3     # 2: see-through materials, texture mappings, materials without a render material (0.2.0-beta.10)
+                      # 3: textures at viewer size (1.0.1); older exports are sent once more
 
 
 # ----------------------------------------------------------------- anchor / frames
@@ -737,17 +738,93 @@ def _legacy_key(m):
         return "legacy:%d" % m.Index
 
 
-def _legacy_copy(tmp, material, mats):
+def _legacy_copy(tmp, material, mats, doc=None, textures=None):
     """A render material made from a material-table material, added to the export document once."""
     key = _legacy_key(material)
     if key not in mats:
         try:
             c = Rhino.Render.RenderMaterial.CreateBasicMaterial(material, tmp)
+            if doc is not None:
+                _viewer_textures(doc, c, {} if textures is None else textures)
             tmp.RenderMaterials.Add(c)
             mats[key] = c
         except Exception:
             mats[key] = None
     return mats[key]
+
+
+def _viewer_texture(doc, path):
+    """A copy of the image at `path` no larger than geometry.VIEWER_TEXTURE_PX on its longer side, kept in
+    EarthLink's texture cache, or `path` itself when it is already small or cannot be read.
+
+    Rhino's glTF writer re-saves every texture as a full-size PNG: a set of 4K maps (colour, roughness, height)
+    becomes 50-100 MB per material, and writing it holds Rhino for many minutes. The viewer shows the same
+    textures at its own scale from 1K copies, which Rhino writes in a second."""
+    try:
+        if not path:
+            return path
+        if not os.path.exists(path):              # embedded in the .3dm: Rhino unpacks it
+            found = Rhino.Render.Utilities.FindFile(doc, path)
+            if not found or not os.path.exists(found):
+                return path
+            path = found
+        st = os.stat(path)
+        out = os.path.join(env.data_dir(), "textures",
+                           geometry.viewer_texture_name(path, st.st_size, st.st_mtime))
+        if os.path.exists(out):
+            return out
+        import Eto.Drawing as ed
+        src = ed.Bitmap(path)
+        try:
+            w, h = src.Width, src.Height
+            nw, nh = geometry.viewer_texture_size(w, h)
+            if (nw, nh) == (w, h):
+                return path
+            dst = ed.Bitmap(nw, nh, ed.PixelFormat.Format32bppRgba)
+            try:
+                g = ed.Graphics(dst)
+                try:
+                    g.ImageInterpolation = ed.ImageInterpolation.High
+                    g.DrawImage(src, 0, 0, nw, nh)
+                finally:
+                    g.Dispose()
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                tmp = out + ".tmp"
+                dst.Save(tmp, ed.ImageFormat.Jpeg if out.lower().endswith(".jpg") else ed.ImageFormat.Png)
+                os.replace(tmp, out)
+            finally:
+                dst.Dispose()
+        finally:
+            src.Dispose()
+        return out
+    except Exception:
+        return path                               # the full-size texture still exports, only slowly
+
+
+def _viewer_textures(doc, material, done):
+    """Point every image texture inside `material` (a copy made for the export) at its viewer-size copy."""
+    def walk(content):
+        child = content.FirstChild
+        while child is not None:
+            fn = getattr(child, "Filename", None) if isinstance(child, Rhino.Render.RenderTexture) else None
+            if fn:
+                if fn not in done:
+                    done[fn] = _viewer_texture(doc, fn)
+                if done[fn] != fn:
+                    try:
+                        child.Filename = done[fn]
+                    except Exception:
+                        pass
+            walk(child)
+            child = child.NextSibling
+    try:
+        material.BeginChange(Rhino.Render.RenderContent.ChangeContexts.Program)
+        try:
+            walk(material)
+        finally:
+            material.EndChange()
+    except Exception:
+        pass
 
 
 def _export_glb(doc, objs, path, xf=None):
@@ -762,7 +839,7 @@ def _export_glb(doc, objs, path, xf=None):
             tmp.MeshingParameterStyle = Rhino.Geometry.MeshingParameterStyle.Custom
         except Exception:
             pass
-        mats = {}
+        mats, textures = {}, {}
 
         def add(geo, src_obj, parent=None, moved=None):
             if not isinstance(geo, _MESHABLE):
@@ -776,11 +853,12 @@ def _export_glb(doc, objs, path, xf=None):
                 key = str(rm.Id)
                 if key not in mats:
                     c = rm.MakeCopy()
+                    _viewer_textures(doc, c, textures)
                     tmp.RenderMaterials.Add(c)
                     mats[key] = c
                 attrs.RenderMaterial = mats[key]
-            elif legacy is not None and _legacy_copy(tmp, legacy, mats) is not None:
-                attrs.RenderMaterial = _legacy_copy(tmp, legacy, mats)
+            elif legacy is not None and _legacy_copy(tmp, legacy, mats, doc, textures) is not None:
+                attrs.RenderMaterial = _legacy_copy(tmp, legacy, mats, doc, textures)
             else:
                 attrs.ColorSource = Rhino.DocObjects.ObjectColorSource.ColorFromObject
                 attrs.ObjectColor = _display_color(doc, src_obj, parent)

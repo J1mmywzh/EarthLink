@@ -118,6 +118,31 @@ def placed_location(lat, lon, t):
     return lat + math.degrees(t[1] / north), lon + math.degrees(t[0] / east)
 
 
+# ----------------------------------------------------------------- textures at viewer size
+VIEWER_TEXTURE_PX = 1024     # longer side of a texture sent to the viewer
+
+
+def viewer_texture_size(w, h, limit=VIEWER_TEXTURE_PX):
+    """(w, h) scaled down so the longer side is at most `limit`, keeping the proportions; unchanged if smaller."""
+    w, h = int(w), int(h)
+    if w <= limit and h <= limit:
+        return w, h
+    s = float(limit) / max(w, h)
+    return max(1, int(round(w * s))), max(1, int(round(h * s)))
+
+
+def viewer_texture_name(path, size, mtime, limit=VIEWER_TEXTURE_PX):
+    """File name of the viewer-size copy of the texture at `path`. A changed file (size or time) gets a new name,
+    because Rhino keeps an image it has read by its path. Colour photos stay JPEG; anything else becomes PNG so
+    transparency and height detail survive."""
+    import hashlib
+    stem, ext = os.path.splitext(os.path.basename(str(path)))
+    key = "%s|%d|%.3f|%d" % (os.path.abspath(str(path)), int(size), float(mtime), int(limit))
+    digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:10]
+    safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in stem)[:60] or "texture"
+    return "%s_%s_%d%s" % (safe, digest, limit, ".jpg" if ext.lower() in (".jpg", ".jpeg") else ".png")
+
+
 # ----------------------------------------------------------------- draw-call merge
 def merge_glb(path):
     """Rewrite a GLB so it holds one mesh piece per material instead of one per object face.

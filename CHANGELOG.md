@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Sending a model with large textures no longer freezes Rhino.** Rhino's glTF export re-saves every texture as a full-size PNG: a model with four 4K texture sets (colour, roughness, height) made a 326 MB file and held Rhino for about 16 minutes. EarthLink now sends copies of the textures at most 1024 pixels a side, kept in a `textures` cache in EarthLink's data folder and remade when a texture file changes. The same scene now exports in seconds at a fraction of the size, and the viewer loads it quickly. Your texture files and materials are not changed. Sets sent before this version are sent once more.
+
 ## 1.0.0 — 2026-11-14
 
 The first full release. It includes everything in the 0.2 previews, and adds the following.

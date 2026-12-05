@@ -86,3 +86,17 @@ def test_glass_and_other_see_through_materials_become_transparent(tmp_path):
     assert 'alphaMode' not in plaster and plaster['pbrMetallicRoughness']['baseColorFactor'][3]==1,'opaque materials are untouched'
     assert geometry.derive(p)==before,'the shape is unchanged'
     assert geometry.screen_materials(p)==0,'running it again changes nothing'
+
+def test_large_textures_are_scaled_to_viewer_size_keeping_proportions():
+    assert geometry.viewer_texture_size(4096, 4096) == (1024, 1024)
+    assert geometry.viewer_texture_size(4096, 2048) == (1024, 512)
+    assert geometry.viewer_texture_size(1000, 3000) == (341, 1024)
+    assert geometry.viewer_texture_size(800, 600) == (800, 600)      # already small: left alone
+
+def test_viewer_texture_name_changes_with_the_file_and_keeps_photos_as_jpeg():
+    a = geometry.viewer_texture_name('/m/GFRC basecolor 4k.jpg', 100, 1.0)
+    assert a.endswith('_1024.jpg') and ' ' not in a
+    assert geometry.viewer_texture_name('/m/GFRC height 4k.png', 100, 1.0).endswith('.png')
+    assert geometry.viewer_texture_name('/m/GFRC basecolor 4k.jpg', 101, 1.0) != a   # edited file: new copy
+    assert geometry.viewer_texture_name('/m/GFRC basecolor 4k.jpg', 100, 2.0) != a
+    assert geometry.viewer_texture_name('/other/GFRC basecolor 4k.jpg', 100, 1.0) != a

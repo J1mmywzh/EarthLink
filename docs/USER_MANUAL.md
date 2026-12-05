@@ -141,7 +141,7 @@ You are 1.80 m tall with eyes at 1.65 m. On foot, walls stop you, steps up to 45
 
 ## 8. Display, section and measure
 
-- **Materials** shows your Rhino render materials, lit to match Rhino's Rendered mode: colours, textures and their mapping, transparency and emission. There are no ray-traced reflections or refraction.
+- **Materials** shows your Rhino render materials, lit to match Rhino's Rendered mode: colours, textures and their mapping, transparency and emission. There are no ray-traced reflections or refraction. Textures are sent at up to 1024 pixels a side (your files stay as they are), so large 4K texture sets don't hold Rhino up.
 - **Clay** and **Ghost** are plain display styles. Each set can have its own.
 - **Section cut** clips the model at a chosen height.
 - **Measure**: click two points for the distance and height difference. Esc clears it. Map surfaces are approximate.
